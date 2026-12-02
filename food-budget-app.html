@@ -64,7 +64,7 @@ nav button.on{color:var(--accent);font-weight:800}
 <body>
 <main id="app"></main>
 <button id="fab" aria-label="Add food expense">+</button>
-<nav><div id="nav"><button data-t="today">Today</button><button data-t="plan">Plan</button><button data-t="insights">Insights</button></div></nav>
+<nav><div id="nav"><button data-t="today">Today</button><button data-t="budget">Budget</button><button data-t="plan">Limits</button><button data-t="insights">Insights</button></div></nav>
 <div id="sheet" hidden>
 <form id="form">
 <b>Add food expense</b>
@@ -83,13 +83,17 @@ const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 let S={tx:[],bud:{},quick:[{n:'Tea',a:15,c:'Snacks & chai'},{n:'Milk',a:30,c:'Vegetables & milk'},{n:'Lunch out',a:150,c:'Eating out'}]};
 try{const r=localStorage.getItem('paisafood1');if(r)S=JSON.parse(r)}catch(e){}
+S.base=S.base||{};S.planned=S.planned||[];S.paid=S.paid||{};
 const save=()=>{try{localStorage.setItem('paisafood1',JSON.stringify(S))}catch(e){}};
 const now=new Date(),mk=ymd(now).slice(0,7),day=now.getDate(),dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
 const lastMk=ymd(new Date(now.getFullYear(),now.getMonth()-1,1)).slice(0,7);
 let tab='today';
 const month=m=>S.tx.filter(t=>t.d.slice(0,7)===m);
 const sum=a=>a.reduce((x,t)=>x+t.a,0);
-const total=()=>CATS.reduce((x,c)=>x+(+S.bud[c]||0),0);
+const catTotal=()=>CATS.reduce((x,c)=>x+(+S.bud[c]||0),0);
+const getBase=()=>{const ks=Object.keys(S.base).filter(k=>k<=mk).sort();return ks.length?(+S.base[ks[ks.length-1]]||0):0};
+const total=()=>catTotal()||getBase();
+const paidKey=id=>mk+':'+id;
 const spent=()=>sum(month(mk));
 const dayOf=t=>+t.d.slice(8,10);
 const wk=Math.ceil(day/7),wStart=(wk-1)*7+1,wEnd=Math.min(wk*7,dim);
@@ -97,7 +101,7 @@ const wk=Math.ceil(day/7),wStart=(wk-1)*7+1,wEnd=Math.min(wk*7,dim);
 function render(){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
   $('#fab').style.display=tab==='plan'?'none':'block';
-  $('#app').innerHTML=({today,plan,insights})[tab]();
+  $('#app').innerHTML=({today,budget,plan,insights})[tab]();
 }
 const txRow=t=>`<div class="tx"><div class="m"><div>${esc(t.note||t.c)}</div><small>${esc(t.c)} · ${t.d}</small></div><b>${inr(t.a)}</b><button class="x" data-act="del" data-id="${t.id}" aria-label="Delete">×</button></div>`;
 
@@ -107,16 +111,30 @@ function today(){
   let hero;
   if(T>0)hero=left>=0?`<div class="lbl">Safe to spend on food today</div><div class="big">${inr(left/daysLeft)}</div><div class="lbl" style="margin-top:8px">${inr(left)} left for ${daysLeft} more day${daysLeft>1?'s':''}</div>`
     :`<div class="lbl">Over your food budget by</div><div class="big over">${inr(-left)}</div><div class="lbl" style="margin-top:8px">Try cooking at home for the rest of the month.</div>`;
-  else hero=`<div class="lbl">Food spent this month</div><div class="big">${inr(sp)}</div><div class="lbl" style="margin-top:8px">Open Plan to set your food budget.</div>`;
+  else hero=`<div class="lbl">Food spent this month</div><div class="big">${inr(sp)}</div><div class="lbl" style="margin-top:8px">Open Budget to set your amount.</div>`;
   const list=[...month(mk)].sort((a,b)=>b.d.localeCompare(a.d)||b.id-a.id).slice(0,40);
   return `<h1>${now.toLocaleString('en-IN',{month:'long',year:'numeric'})}</h1><div class="hero">${hero}</div>
-  <div class="row3"><div class="stat"><small>Left this week</small><b class="${wLeft<0&&T>0?'over':''}">${T>0?inr(wLeft):'–'}</b></div><div class="stat"><small>Spent</small><b>${inr(sp)}</b></div><div class="stat"><small>Budget</small><b>${T>0?inr(T):'–'}</b></div></div>
+  ${balCard()}<div class="row3"><div class="stat"><small>Left this week</small><b class="${wLeft<0&&T>0?'over':''}">${T>0?inr(wLeft):'–'}</b></div><div class="stat"><small>Spent</small><b>${inr(sp)}</b></div><div class="stat"><small>Budget</small><b>${T>0?inr(T):'–'}</b></div></div>
   <h2>Quick add</h2>${S.quick.length?`<div class="chips">${S.quick.map((q,i)=>`<button data-act="quick" data-i="${i}">${esc(q.n)} <b>${inr(q.a)}</b></button>`).join('')}</div>`:'<div class="empty">Add your usual items in Plan.</div>'}
   <h2>Food spending</h2><div class="card">${list.length?list.map(txRow).join(''):'<div class="empty">Nothing yet. Tap a quick item or + to log what you ate or bought.</div>'}</div>`;
 }
 
+function balCard(){const B=getBase();if(!B)return '';const sp=spent(),bal=B-sp;
+  return `<div class="card"><div class="between"><span class="lbl">Balance</span><b class="${bal<0?'over':''}" style="font-size:22px">${inr(bal)}</b></div><div class="bar"><i class="${bal<0?'hot':''}" style="width:${Math.max(0,Math.min(100,bal/B*100))}%"></i></div><div class="between" style="margin-top:8px"><small>Base ${inr(B)}</small><small>Expenses ${inr(sp)}</small></div></div>`}
+
+function budget(){
+  const B=getBase(),sp=spent(),bal=B-sp,unpaid=S.planned.filter(p=>!S.paid[paidKey(p.id)]).reduce((x,p)=>x+p.a,0);
+  return `<h1>Budget · ${now.toLocaleString('en-IN',{month:'long'})}</h1>
+  <div class="hero"><div class="lbl">Balance</div><div class="big ${bal<0?'over':''}">${B?inr(bal):'–'}</div><div class="lbl" style="margin-top:8px">${B?'Base amount minus expenses':'Enter your base amount below'}</div></div>
+  <div class="row3"><div class="stat"><small>Base amount</small><b>${B?inr(B):'–'}</b></div><div class="stat"><small>Expenses</small><b>${inr(sp)}</b></div><div class="stat"><small>Planned left</small><b>${inr(unpaid)}</b></div></div>
+  <div class="card" style="margin-top:10px"><small>Base amount for this month</small><div class="inline" style="margin-top:6px"><input id="bi" type="number" inputmode="decimal" min="0" placeholder="e.g. 8000" value="${B||''}"><button class="p" data-act="bset">Set</button></div></div>
+  ${B&&unpaid?`<div class="note ${bal-unpaid<0?'hot':''}">After your unpaid planned expenses you’ll have <b>${inr(bal-unpaid)}</b></div>`:''}
+  <h2>Monthly plan</h2><div class="card">${S.planned.length?S.planned.map(p=>{const done=!!S.paid[paidKey(p.id)];return `<div class="tx"><div class="m"><div>${esc(p.n)}</div><small>${esc(p.c)} · ${inr(p.a)}</small></div>${done?`<button class="s" data-act="unpay" data-id="${p.id}">✓ Paid</button>`:`<button class="p" data-act="pay" data-id="${p.id}">Pay</button>`}<button class="x" data-act="pdel" data-id="${p.id}" aria-label="Remove">×</button></div>`}).join(''):'<div class="empty">Add food expenses you plan every month. Tap Pay when you spend it and it is deducted from your balance.</div>'}
+  <div style="display:grid;gap:8px;margin-top:10px"><div class="inline"><input id="pn" placeholder="Planned item" maxlength="30"><input id="pa" type="number" inputmode="decimal" placeholder="₹" style="max-width:90px"></div><select id="pc">${CATS.map(c=>`<option>${c}</option>`).join('')}</select><button class="p" data-act="pnew">Add to monthly plan</button></div></div>`;
+}
+
 function plan(){
-  return `<h1>Plan your food budget</h1><div class="hero"><div class="lbl">Monthly food budget</div><div class="big">${inr(total())}</div><div class="lbl" style="margin-top:8px">About ${inr(total()/dim*7)} a week</div></div>`+
+  return `<h1>Category limits</h1><div class="hero"><div class="lbl">Total of your category limits</div><div class="big">${inr(catTotal())}</div><div class="lbl" style="margin-top:8px">About ${inr(catTotal()/dim*7)} a week</div></div>`+
   CATS.map(c=>{const lim=+S.bud[c]||0,sp=sum(month(mk).filter(t=>t.c===c));
     return `<div class="card"><div class="between"><b>${c}</b><small>${inr(sp)}${lim?' of '+inr(lim):''}</small></div><div class="bar"><i class="${lim&&sp>lim?'hot':''}" style="width:${lim?Math.min(100,sp/lim*100):0}%"></i></div>
     <input style="margin-top:10px" type="number" inputmode="decimal" min="0" data-b="${c}" placeholder="Planned amount for the month (₹)" value="${lim||''}"></div>`}).join('')+
@@ -150,10 +168,15 @@ $('#form').onsubmit=e=>{e.preventDefault();const a=parseFloat($('#amt').value);i
 $('#app').addEventListener('change',e=>{const c=e.target.dataset.b;if(c){S.bud[c]=Math.max(0,+e.target.value||0);save();render()}});
 $('#app').addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,id=+b.dataset.id,i=+b.dataset.i;
-  if(act==='del')S.tx=S.tx.filter(t=>t.id!==id);
+  if(act==='del'){S.tx=S.tx.filter(t=>t.id!==id);Object.keys(S.paid).forEach(k=>{if(S.paid[k]===id)delete S.paid[k]})}
   else if(act==='quick'){const q=S.quick[i];S.tx.push({id:Date.now(),a:q.a,c:q.c,d:ymd(new Date()),note:q.n})}
   else if(act==='qdel')S.quick.splice(i,1);
   else if(act==='qnew'){const n=$('#qn').value.trim(),a=parseFloat($('#qa').value);if(!n||!(a>0))return;S.quick.push({n,a,c:$('#qc').value})}
+  else if(act==='bset'){S.base[mk]=Math.max(0,parseFloat($('#bi').value)||0)}
+  else if(act==='pnew'){const n=$('#pn').value.trim(),a=parseFloat($('#pa').value);if(!n||!(a>0))return;S.planned.push({id:Date.now(),n,a,c:$('#pc').value})}
+  else if(act==='pdel'){S.planned=S.planned.filter(p=>p.id!==id)}
+  else if(act==='pay'){const p=S.planned.find(x=>x.id===id);if(!p)return;const tid=Date.now();S.tx.push({id:tid,a:p.a,c:p.c,d:ymd(new Date()),note:p.n});S.paid[paidKey(id)]=tid}
+  else if(act==='unpay'){const tid=S.paid[paidKey(id)];S.tx=S.tx.filter(t=>t.id!==tid);delete S.paid[paidKey(id)]}
   else if(act==='csv'){const rows=['date,category,amount,note',...S.tx.map(t=>[t.d,'"'+t.c+'"',t.a,'"'+(t.note||'').replace(/"/g,'""')+'"'].join(','))];
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}));a.download='food-expenses.csv';a.click();return}
   save();render();
